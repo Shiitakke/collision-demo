@@ -4,31 +4,19 @@ const collisionDemo = () => {
   // Canvas properties
   const canvasWidth = 1200;
   const canvasHeight = 800;
-  const [currentZoomLevel, setCurrentZoomLevel] = useState(3.0);  
-  const zoomScaleFactor = 1.5; // How much zoom is increased/decreased each time
+  const [currentZoomLevel, setCurrentZoomLevel] = useState(1.0);  
+  const zoomScaleFactor = 1.25; // How much zoom is increased/decreased each time
   const canvasRef = useRef(null);
   // Canvas Objects
-  const [initialObjects, setInitialObjects] = useState([ // Inital objects that should always exist on the canvas
-    {//This is the outer area, things cannot be placed here
+  const placeableArea = {  
       origin: {x: 0, y:0}, 
       vertices: [
-        {x: -145, y: -95},
-        {x: 145, y: -95},
-        {x: 145, y: 95},
-        {x: -145, y: 95}
+        {x: -300, y: -200}, 
+        {x: 300, y: -200}, 
+        {x: 300, y: 200}, 
+        {x: -300, y: 200}
       ]
-    }, 
-    {// This is the placeable area  
-      origin: {x: 0, y:0}, 
-      vertices: [
-        {x: -110, y: -67.5}, 
-        {x: 110, y: -67.5}, 
-        {x: 110, y: 67.5}, 
-        {x: -110, y: 67.5}
-      ]
-    },   
-  ]);
-  const placeableArea = initialObjects[1];
+    };
   const [placedObjects, setPlacedObjects] = useState([]);
   // Current objects properties
   const [previewObject, setPreviewObject] = useState({});
@@ -103,7 +91,7 @@ const collisionDemo = () => {
     const context = canvas.getContext('2d');
     context.strokeStyle = 'black';
     // Collect objects to render
-    let to_render = initialObjects.slice();
+    let to_render = [placeableArea];
     to_render = to_render.concat(placedObjects);
     if (doPreviewRendering === true) {
       to_render.push(previewObject);
@@ -361,7 +349,7 @@ const collisionDemo = () => {
         {/* Polygon controls */}
         <div className="flex justify-center h-[10%]">
           <label htmlFor="scale">Scale</label>
-          <input name="scale" className={inputStyle} type="number" min="1" max="5" step="0.25" value={objectScale} onChange={(e) => {setObjectScale(e.target.value)}}/>
+          <input name="scale" className={inputStyle} type="number" min="0.5" max="5" step="0.25" value={objectScale} onChange={(e) => {setObjectScale(e.target.value)}}/>
           <label htmlFor="rotation">Rotation</label>
           <input name="rotation" className={inputStyle} type="number" min="0" max="360" step="15" value={angle} onChange={(e) => {setAngle(parseInt(e.target.value))}}/>
           <label htmlFor="vertexCount">Vertex count</label>
