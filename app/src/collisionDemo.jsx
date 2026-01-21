@@ -24,8 +24,6 @@ const collisionDemo = () => {
   const [objectScale, setObjectScale] = useState(1); // Width of key to be placed
   const [angle, setAngle] = useState(0); // Angle (in degrees) of key to place
   const [doPreviewRendering, setDoPreviewRendering] = useState(false);
-  const [doSnapping, setDoSnapping] = useState(true);
-  const [snappingStrength, setSnappingStrength] = useState(3);
   const [doCollision, setDoCollision] = useState(true);
   const [useBoundingBox, setUseBoundingBox] = useState(false);
   // Reused tailwindcss styles
@@ -44,7 +42,7 @@ const collisionDemo = () => {
     const canvas = canvasRef.current;
     const context = canvas.getContext('2d');
     context.fillStyle = 'white';
-    context.fillRect(0, 0, canvasWidth, canvasHeight);
+    context.fillRect(0, 0, canvas.width, canvas.height);
   }
 
   // Translates a 2d point from cartesian coordinates to screenspace coordinates
@@ -84,6 +82,8 @@ const collisionDemo = () => {
     return {x: x/magnitude, y: y/magnitude};
   }
  
+  // Translates a given object by a given vector in world space
+  // Returns a new translated object
   const translateObjectByVector = (object, vector) => {
     const new_origin = {
       x: object.origin.x - vector.x,
@@ -104,18 +104,16 @@ const collisionDemo = () => {
     }
   }
 
-  // Updates the canvas, rendering every object that exists
+  // Updates the canvas, rendering all objects
   const updateCanvas = () => {
     // Setup the canvas
     clearCanvas();
     const canvas = canvasRef.current;
     const context = canvas.getContext('2d');
-    context.strokeStyle = 'black';
-    
     // Collect objects to render
     let to_render = [placeableArea];
     to_render = to_render.concat(placedObjects);
-    if (doPreviewRendering === true) {
+    if (doPreviewRendering) {
       to_render.push(previewObject);
     }
     // Render objects, draw a line between each vertex in the object
@@ -129,9 +127,8 @@ const collisionDemo = () => {
       const start_vert = cartesianToScreenspace(obj.vertices[0]);
       context.beginPath();
       context.moveTo(start_vert.x, start_vert.y);
-      for (const vert of obj.vertices) {
-        let translated_vert = cartesianToScreenspace(vert);
-        context.lineTo(translated_vert.x, translated_vert.y);
+      for (const vert of obj.vertices.map((v) => cartesianToScreenspace(v))) {
+        context.lineTo(vert.x, vert.y);
       }
       // Revisit the start to close the shape
       context.lineTo(start_vert.x, start_vert.y);
@@ -140,14 +137,13 @@ const collisionDemo = () => {
       // Draw bounding boxes
       if (useBoundingBox && obj.bounding_box !== undefined) {
         let vertices = [
-          {x: obj.origin.x - obj.bounding_box.w/2, y: obj.origin.y + obj.bounding_box.h/2},
-          {x: obj.origin.x + obj.bounding_box.w/2, y: obj.origin.y + obj.bounding_box.h/2},
-          {x: obj.origin.x + obj.bounding_box.w/2, y: obj.origin.y - obj.bounding_box.h/2},
-          {x: obj.origin.x - obj.bounding_box.w/2, y: obj.origin.y - obj.bounding_box.h/2},
-          {x: obj.origin.x - obj.bounding_box.w/2, y: obj.origin.y + obj.bounding_box.h/2},          
+          {x: obj.bounding_box.origin.x - obj.bounding_box.w/2, y: obj.bounding_box.origin.y + obj.bounding_box.h/2},
+          {x: obj.bounding_box.origin.x + obj.bounding_box.w/2, y: obj.bounding_box.origin.y + obj.bounding_box.h/2},
+          {x: obj.bounding_box.origin.x + obj.bounding_box.w/2, y: obj.bounding_box.origin.y - obj.bounding_box.h/2},
+          {x: obj.bounding_box.origin.x - obj.bounding_box.w/2, y: obj.bounding_box.origin.y - obj.bounding_box.h/2},
         ]
-        const start_vert = cartesianToScreenspace({x: obj.origin.x - obj.bounding_box.w/2, y: obj.origin.y + obj.bounding_box.h/2})
-        context.strokeStyle = '#00d000';
+        const start_vert = cartesianToScreenspace(vertices[0])
+        context.strokeStyle = '#00d000'; // Fairly bright green
         context.setLineDash([20, 5])
         context.beginPath();
         context.moveTo(start_vert.x, start_vert.y); 
@@ -161,9 +157,10 @@ const collisionDemo = () => {
   }
 
   // Increases/decreases the zoom level of the canvas view
+  // Takes in a mousescroll event
   const updateZoomLevel = (e) => {
     let curr_zoom_level = currentZoomLevel;
-    if (e.deltaY > 0) {
+    if (e.deltaY > 0) { // Scrolled up
       curr_zoom_level = curr_zoom_level / (1 * (zoomScaleFactor));
     } else {
       curr_zoom_level = curr_zoom_level / (1 / (zoomScaleFactor));
@@ -171,18 +168,20 @@ const collisionDemo = () => {
     setCurrentZoomLevel(curr_zoom_level);
   }
 
+  // Calculates the preview object position/vertices etc
+  // Takes in a mouseevent
   const calculatePreviewObject = (e) => {
-    let canvas_x = e.clientX - e.target.offsetLeft;
-    let canvas_y = e.clientY -  e.target.offsetTop;
-    let origin = screenspaceToCartesian({x: canvas_x, y: canvas_y});
+    const canvas_x = e.clientX - e.target.offsetLeft;
+    const canvas_y = e.clientY - e.target.offsetTop;
+    const origin = screenspaceToCartesian({x: canvas_x, y: canvas_y});
     let vertices = [];
     let p_vectors = [];
     // Calculate world position, vertices and perpendicular vectors
     // Vector to translate origin by to get vertex points 
-    const from_origin =  (19 * objectScale / 2);
-    let min_angle = 360/vertexCount;
+    const from_origin =  (20 * objectScale / 2);
+    const min_angle = 360/vertexCount;
     for (let i = 0; i < vertexCount; i++) {
-      vertices.push(rotatePoint(origin, {x: origin.x+from_origin, y: origin.y+from_origin}, ((min_angle * (i + 1)) + angle)));
+      vertices.push(rotatePoint(origin, {x: origin.x, y: origin.y + from_origin}, (min_angle * i + angle)));
     }
     // Calculate bounding box extent and perpendicular vectors for all edges
     // Used for collision and alignment
@@ -190,7 +189,6 @@ const collisionDemo = () => {
     let xmax = Number.MIN_SAFE_INTEGER;
     let ymin = Number.MAX_SAFE_INTEGER;
     let ymax = Number.MIN_SAFE_INTEGER;
-
     for (let i = 0; i < vertices.length; i++) {
       const vert1 = vertices[i];
       const vert2 = vertices[(i + 1) % vertices.length];
@@ -202,7 +200,14 @@ const collisionDemo = () => {
       if (vert1.y < ymin) {ymin = vert1.y;}
       if (vert1.y > ymax) {ymax = vert1.y;}
     }
+    // We need a seperate origin for the bounding box
+    // Since we only store a width and a height and the xmax and xmin may be a different distance from the origin
+    // The bounding box can be misaligned
     const bounding_box = {
+      origin: {
+        x: xmin + (xmax - xmin) / 2,
+        y: ymin + (ymax - ymin) / 2
+      },
       w: xmax - xmin,
       h: ymax - ymin
     }
@@ -214,40 +219,9 @@ const collisionDemo = () => {
     }
   }
 
-  const doPreviewObjectSnapping = (us, them) => {
-    let origin = us.origin;
-    let vertices = us.vertices;
-    let p_vectors = us.p_vectors;
-    // Snapping to x/y of the keys origin doesnt work nicely with rotation
-    // Instead lets align them to sit on the perpendicular vectors' span
-    const origin_vector = {x: origin.x - them.origin.x, y: origin.y - them.origin.y};
-    for (let p_vector of them.p_vectors) {
-      // Project vector between both keys origins, and project it onto the perpendicular vector
-      const numerator = (p_vector.x * origin_vector.x + p_vector.y * origin_vector.y);
-      const denominator = Math.pow(Math.sqrt((Math.pow(p_vector.x, 2) + Math.pow(p_vector.y, 2))), 2);
-      const lamb = (numerator/denominator);
-      // Now, use the projection to get the closest point on the perpendicular line
-      const alignment_point = {x: them.origin.x + p_vector.x * lamb, y: them.origin.y + p_vector.y * lamb};
-      const distance = Math.sqrt(Math.pow(origin.x - alignment_point.x, 2) + Math.pow(origin.y - alignment_point.y, 2));
-      if (distance < snappingStrength) {
-        // Now get a vector between the preview's origin and the point on the line and translate the entire key using it
-        const translation_vector = {x: origin.x - alignment_point.x, y: origin.y - alignment_point.y};
-        origin.x = origin.x - translation_vector.x;
-        origin.y = origin.y - translation_vector.y;
-        for (let vert of vertices) {
-          vert.x -= translation_vector.x;
-          vert.y -= translation_vector.y;
-        }
-      }
-    }
-    return {
-      origin: origin,
-      vertices: vertices,
-      p_vectors: p_vectors,
-      bounding_box: us.bounding_box
-    }
-  }
-
+  // Performs collision detection using separating axis theorem
+  // If do_resolution is set to true, it will return a new 'us' object with collision resolved
+  // If do_resolution is set to false, it will return whether or not the objects are colliding 
   const doPreviewObjectSATCollisionDetection = (us, them, do_resolution = true) => {
     let origin = us.origin;
     let vertices = us.vertices;
@@ -322,10 +296,13 @@ const collisionDemo = () => {
     }
   }
 
+  // Performs collisiong detection using simple bounding boxes
+  // If do_resolution is set to true, it will return a new 'us' object with collision resolved
+  // If do_resolution is set to false, it will return whether or not the objects are colliding 
   const doPreviewObjectBBCollisionDetection = (us, them, do_resolution = true) => {
     const dist_vector = {
-      x: them.origin.x - us.origin.x,
-      y: them.origin.y - us.origin.y
+      x: them.bounding_box.origin.x - us.bounding_box.origin.x,
+      y: them.bounding_box.origin.y - us.bounding_box.origin.y
     }
     const object_colliding = 
       (them.bounding_box.w + us.bounding_box.w)/2 >= Math.abs(dist_vector.x) &&
@@ -347,7 +324,16 @@ const collisionDemo = () => {
             y: Math.sign(dist_vector.y) * (y_overlap + 0.1)
           }
         }
-        return translateObjectByVector(us, translation_vector);
+        let ret_val = translateObjectByVector(us, translation_vector);
+        ret_val.bounding_box = {
+          origin: {
+            x: us.bounding_box.origin.x - translation_vector.x,
+            y: us.bounding_box.origin.y - translation_vector.y
+          },
+          w: us.bounding_box.w,
+          h: us.bounding_box.h
+        };
+        return ret_val;
       } else {
         return us;
       }
@@ -356,6 +342,7 @@ const collisionDemo = () => {
     return object_colliding;
   }
 
+  // Does collision with the placeable area, returning us moved to be inside the bounds of the placeableArea
   const doPreviewObjectBoundsChecking = (us) => {
     let origin = us.origin;
     let vertices = us.vertices;
@@ -392,6 +379,10 @@ const collisionDemo = () => {
     } else if (max_y > -y_bound) {
       translation_vector.y = -(-y_bound - max_y);
     }
+    let new_bounding_box = us.bounding_box
+    new_bounding_box.origin.x -= translation_vector.x;
+    new_bounding_box.origin.y -= translation_vector.y;
+
     return translateObjectByVector(
       {
         origin: origin,
@@ -403,17 +394,14 @@ const collisionDemo = () => {
     )
   }
 
-  // Updates the position for the key placement preview
-  // Performs snapping and collision detection
+  // Updates the position for the object placement preview
+  // Calcualtes the object and performs collision detection
   const updatePreviewPosition = (e) => {
     // We only want to recalculate everything if it needs it
     // i.e if we change rotation, or are calculating for the first time
     let preview_object = calculatePreviewObject(e);
-    // Do snapping and collision detection
+    // Do  collision detection
     for (const key of placedObjects) {
-      if (doSnapping) {
-        preview_object = doPreviewObjectSnapping(preview_object, key);
-      }
       if (doCollision) {
         if (useBoundingBox) {
           preview_object = doPreviewObjectBBCollisionDetection(preview_object, key);
@@ -438,7 +426,7 @@ const collisionDemo = () => {
     );
   }
 
-  // Places a key at the current preview objects position
+  // Places an object at the current preview objects position
   const placeObject = () => {
     if (!previewObject.invalid) {
       setPlacedObjects([...placedObjects, previewObject])
@@ -460,8 +448,6 @@ const collisionDemo = () => {
           <input name="rotation" className={inputStyle} type="number" min="0" max="360" step="15" value={angle} onChange={(e) => {setAngle(parseInt(e.target.value))}}/>
           <label htmlFor="vertexCount">Vertex count</label>
           <input name="vertexCount" className={inputStyle} type="number" min="3" max="10" value={vertexCount} onChange={(e) => {setVertexCount(parseInt(e.target.value))}}/>
-          <label htmlFor="doSnapping">Enable snapping</label>
-          <input name="soSnapping" className={inputStyle} type="checkbox" checked={doSnapping} onChange={(e) => {setDoSnapping(e.target.checked)}}/>
           <label htmlFor="doCollision">Enable collision</label>
           <input name="doCollision" className={inputStyle} type="checkbox" checked={doCollision} onChange={(e) => {setDoCollision(e.target.checked)}}/>
           <label htmlFor="useBoundingBox">use bounding box</label>
